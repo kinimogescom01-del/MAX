@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ma Boutique</title>
+<style>
+:root{color-scheme:light;--fond:#f4f6f5;--carte:#fff;--texte:#14231d;--accent:#0f6b4f;--sur:#fff;--ligne:#d5ded9}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--fond:#101a16;--carte:#19261f;--texte:#e8f0ec;--accent:#5fd0a6;--sur:#08130e;--ligne:#2d3e35}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--fond);color:var(--texte);line-height:1.5}
+header,main{max-width:960px;margin:auto;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{margin:0}
+a{color:var(--accent)}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+.produit,#panier{background:var(--carte);border:1px solid var(--ligne);border-radius:10px;padding:16px}
+.image{font-size:64px;text-align:center;padding:20px}
+button,.bouton{background:var(--accent);color:var(--sur);border:0;border-radius:6px;padding:10px 14px;font:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+button:focus-visible,a:focus-visible{outline:3px solid var(--texte);outline-offset:3px}
+.petit{padding:2px 10px}
+#panier{margin-top:32px}
+.ligne{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--ligne)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ma Boutique</h1>
+  <a href="#panier">Panier (<span id="compte">0</span>)</a>
+</header>
+<main>
+  <div class="grille" id="produits"></div>
+  <section id="panier">
+    <h2>Votre panier</h2>
+    <div id="lignes"></div>
+    <p><strong>Total : <span id="total"></span></strong></p>
+    <button id="commander" type="button">Commander sur WhatsApp</button>
+    <p id="message" role="status" aria-live="polite"></p>
+  </section>
+</main>
+<script>
+// ====== À PERSONNALISER ======
+const WHATSAPP = ""; // Indicatif du pays et numéro, chiffres seulement
+const PRODUITS = [
+  {nom:"T-shirt",   prix:5000,  image:"👕"},
+  {nom:"Sac à main",prix:12000, image:"👜"},
+  {nom:"Baskets",   prix:18000, image:"👟"},
+  {nom:"Montre",    prix:15000, image:"⌚"}
+];
+// =============================
+
+const panier = {};
+const $ = id => document.getElementById(id);
+const prix = n => n.toLocaleString("fr-FR") + " FCFA";
+
+PRODUITS.forEach((produit, index) => {
+  const carte = document.createElement("article");
+  carte.className = "produit";
+
+  const image = document.createElement("div");
+  image.className = "image";
+  image.setAttribute("aria-hidden", "true");
+  image.textContent = produit.image;
+
+  const nom = document.createElement("h3");
+  nom.textContent = produit.nom;
+
+  const montant = document.createElement("p");
+  montant.textContent = prix(produit.prix);
+
+  const bouton = document.createElement("button");
+  bouton.type = "button";
+  bouton.textContent = "Ajouter au panier";
+  bouton.addEventListener("click", () => changer(index, 1));
+
+  carte.append(image, nom, montant, bouton);
+  $("produits").append(carte);
+});
+
+function changer(index, quantite){
+  panier[index] = (panier[index] || 0) + quantite;
+  if (panier[index] <= 0) delete panier[index];
+  afficher();
+}
+
+const total = () => Object.entries(panier).reduce(
+  (somme, [index, quantite]) => somme + PRODUITS[index].prix * quantite,
+  0
+);
+
+function afficher(){
+  const articles = Object.entries(panier);
+  const lignes = $("lignes");
+  lignes.replaceChildren();
+
+  if (articles.length === 0) {
+    const vide = document.createElement("p");
+    vide.textContent = "Ajoutez un article pour commencer.";
+    lignes.append(vide);
+  } else {
+    articles.forEach(([index, quantite]) => {
+      const produit = PRODUITS[index];
+      const ligne = document.createElement("div");
+      ligne.className = "ligne";
+
+      const description = document.createElement("span");
+      description.textContent = `${produit.nom} × ${quantite}`;
+
+      const actions = document.createElement("span");
+      const retirer = document.createElement("button");
+      retirer.type = "button";
+      retirer.className = "petit";
+      retirer.textContent = "−";
+      retirer.setAttribute("aria-label", `Retirer un ${produit.nom}`);
+      retirer.addEventListener("click", () => changer(Number(index), -1));
+
+      const ajouter = document.createElement("button");
+      ajouter.type = "button";
+      ajouter.className = "petit";
+      ajouter.textContent = "+";
+      ajouter.setAttribute("aria-label", `Ajouter un ${produit.nom}`);
+      ajouter.addEventListener("click", () => changer(Number(index), 1));
+
+      actions.append(retirer, " ", ajouter);
+      ligne.append(description, actions);
+      lignes.append(ligne);
+    });
+  }
+
+  $("compte").textContent = articles.reduce(
+    (somme, [, quantite]) => somme + quantite, 0
+  );
+  $("total").textContent = prix(total());
+  $("message").textContent = "";
+}
+
+$("commander").addEventListener("click", () => {
+  if (!total()) {
+    $("message").textContent = "Votre panier est vide.";
+    return;
+  }
+
+  if (!/^\d+$/.test(WHATSAPP)) {
+    $("message").textContent =
+      "Ajoutez un numéro WhatsApp valide dans le code (chiffres seulement).";
+    return;
+  }
+
+  const texte = "Bonjour, je voudrais commander :\n" +
+    Object.entries(panier)
+      .map(([index, quantite]) => `- ${PRODUITS[index].nom} × ${quantite}`)
+      .join("\n") +
+    "\nTotal : " + prix(total());
+
+  const url = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texte)}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+});
+
+afficher();
+</script>
+</body>
+</html>
